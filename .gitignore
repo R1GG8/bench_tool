@@ -1,0 +1,25 @@
+# Виртуальное окружение
+venv/
+.venv/
+env/
+
+# Кэш Python и байт-код
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Отчеты и служебные файлы покрытия кода (coverage)
+.coverage
+.coverage.*
+htmlcov/
+
+# Временные текстовые файлы для тестов
+test_file.txt
+not_existing_file.txt
+empty_file.txt
+output.txt
+
+# Системные файлы Linux/macOS/IDE
+.DS_Store
+.vscode/
+.idea/
