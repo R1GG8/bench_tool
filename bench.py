@@ -97,7 +97,6 @@ async def benchmark_host(
                 response = await client.get(host)
                 duration = time.perf_counter() - start
 
-                # Ваша исходная классификация (2xx и 3xx — Успех, 4xx и 5xx — Ошибка)
                 if 200 <= response.status_code < 400:
                     stats.add_success(duration)
                 else:
@@ -175,7 +174,6 @@ async def async_main():
 
     semaphore = asyncio.Semaphore(10)
 
-    # Клиент без принудительного следования редиректам (follow_redirects=False по умолчанию)
     async with httpx.AsyncClient(headers=headers, timeout=5.0) as client:
         tasks = [
             benchmark_host(client, host, args.count, semaphore) for host in hosts_list
