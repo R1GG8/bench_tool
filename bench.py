@@ -10,7 +10,7 @@ import httpx
 
 @dataclass
 class HostStats:
-    """Хранение и авторасчет статистики по хосту."""
+    """Хранение и расчет статистики по хосту."""
 
     host: str
     success: int = 0
@@ -30,21 +30,21 @@ class HostStats:
         self.errors += 1
 
     @property
-    def min_time(self) -> float:
-        return min(self.times) if self.times else 0.0
+    def min_time(self) -> float | None:
+        return min(self.times) if self.times else None
 
     @property
-    def max_time(self) -> float:
-        return max(self.times) if self.times else 0.0
+    def max_time(self) -> float | None:
+        return max(self.times) if self.times else None
 
     @property
-    def avg_time(self) -> float:
-        return sum(self.times) / len(self.times) if self.times else 0.0
+    def avg_time(self) -> float | None:
+        return sum(self.times) / len(self.times) if self.times else None
 
 
 def is_valid_url(url: str) -> bool:
-    """Проверка правильности формата HTTP/HTTPS URL."""
-    pattern = r"^https?://[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(/.*)?$"
+    """Проверка формата URL с поддержкой доменов, IP-адресов, localhost и портов."""
+    pattern = r"^https?://(?:[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|localhost|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::\d+)?(?:/.*)?$"
     return re.match(pattern, url) is not None
 
 
@@ -87,7 +87,7 @@ async def benchmark_host(
     count: int,
     semaphore: asyncio.Semaphore,
 ) -> HostStats:
-    """Запуск серии асинхронных замеров к одному хосту с ограничением семафора."""
+    """Запуск серии асинхронных замеров к одному хосту."""
     stats = HostStats(host=host)
 
     async with semaphore:
@@ -97,6 +97,7 @@ async def benchmark_host(
                 response = await client.get(host)
                 duration = time.perf_counter() - start
 
+                # Ваша исходная классификация (2xx и 3xx — Успех, 4xx и 5xx — Ошибка)
                 if 200 <= response.status_code < 400:
                     stats.add_success(duration)
                 else:
@@ -111,6 +112,11 @@ async def benchmark_host(
     return stats
 
 
+def format_time(value: float | None) -> str:
+    """Форматирование времени или вывод N/A при его отсутствии."""
+    return f"{value:.4f}s" if value is not None else "N/A"
+
+
 def generate_report(results: list[HostStats]) -> str:
     """Форматирование и сборка текстового отчета."""
     lines = []
@@ -123,9 +129,9 @@ def generate_report(results: list[HostStats]) -> str:
                 f"Success: {stats.success}",
                 f"Failed: {stats.failed}",
                 f"Errors: {stats.errors}",
-                f"Min: {stats.min_time:.4f}s",
-                f"Max: {stats.max_time:.4f}s",
-                f"Avg: {stats.avg_time:.4f}s",
+                f"Min: {format_time(stats.min_time)}",
+                f"Max: {format_time(stats.max_time)}",
+                f"Avg: {format_time(stats.avg_time)}",
             ]
         )
     return "\n".join(lines)
@@ -145,22 +151,11 @@ async def async_main():
     parser.add_argument(
         "-C", "--count", type=int, default=1, help="Количество запросов на хост"
     )
-    parser.add_argument(
-        "-P",
-        "--concurrency",
-        type=int,
-        default=5,
-        help="Максимальное количество параллельных хостов (default: 5)",
-    )
 
     args = parser.parse_args()
 
     if args.count <= 0:
         print("Ошибка: Параметр --count должен быть больше 0")
-        return
-
-    if args.concurrency <= 0:
-        print("Ошибка: Параметр --concurrency должен быть больше 0")
         return
 
     try:
@@ -171,24 +166,23 @@ async def async_main():
 
     print(
         f"Запуск асинхронного тестирования {len(hosts_list)} хост(ов), "
-        f"по {args.count} запросу(ов) на каждый (параллельность: {args.concurrency})...\n"
+        f"по {args.count} запросу(ов) на каждый...\n"
     )
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
 
-    semaphore = asyncio.Semaphore(args.concurrency)
+    semaphore = asyncio.Semaphore(10)
 
+    # Клиент без принудительного следования редиректам (follow_redirects=False по умолчанию)
     async with httpx.AsyncClient(headers=headers, timeout=5.0) as client:
         tasks = [
             benchmark_host(client, host, args.count, semaphore) for host in hosts_list
         ]
-
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
     valid_results = [r for r in results if isinstance(r, HostStats)]
-
     report = generate_report(valid_results)
 
     if args.output:
